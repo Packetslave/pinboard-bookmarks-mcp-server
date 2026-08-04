@@ -58,9 +58,9 @@ Common commands:
 
 ## CRITICAL: Pinboard API Usage
 
-- **NEVER use `posts/all` without filters** - This endpoint can return hundreds of megabytes of data for active users
+- **NEVER use `posts/all` without bounding the response size** - This endpoint can return hundreds of megabytes of data for active users if called with no bound at all
 - Use `posts/recent` for recent bookmarks (limited to ~100 posts)
-- Use `posts/all` ONLY with additional parameters like `tag=` or `fromdt=` to filter results
+- Bound every `posts/all` call with either a `tag=`/`fromdt=` filter, or `start=`/`results=` pagination (or both) - `start`/`results` alone caps the response to exactly `results` posts regardless of tag/date, the same guarantee a tag filter gives. See `get_untagged_bookmarks` in `client.py` for a `start`/`results`-only example (needed because there's no server-side "has no tags" filter to combine it with).
 - Always implement pagination and limits when possible
 
 ## Generous Search Strategy

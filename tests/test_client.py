@@ -522,3 +522,48 @@ class TestPinboardClient:
         assert client._has_expanded_data is True
         assert len(client._bookmark_cache) == 1
         assert client._bookmark_cache[0].title == "Expanded Bookmark"
+
+    @pytest.mark.asyncio
+    @patch("pinboard_mcp_server.client.pinboard.Pinboard")
+    async def test_get_untagged_bookmarks_passes_pagination_params(
+        self, mock_pinboard_class, valid_token
+    ):
+        """Test get_untagged_bookmarks calls posts.all with start/results, no filters."""
+        client = PinboardClient(valid_token)
+        client._pb.posts.all.return_value = []
+
+        await client.get_untagged_bookmarks(offset=200, limit=50)
+
+        client._pb.posts.all.assert_called_once_with(start=200, results=50)
+
+    @pytest.mark.asyncio
+    @patch("pinboard_mcp_server.client.pinboard.Pinboard")
+    async def test_get_untagged_bookmarks_filters_tagged_posts(
+        self, mock_pinboard_class, valid_token
+    ):
+        """Test get_untagged_bookmarks returns only the untagged posts in the page,
+        while `scanned` reflects the full page size."""
+        client = PinboardClient(valid_token)
+        mock_posts = [
+            Mock(
+                url="https://example.com/tagged",
+                description="Tagged",
+                extended="",
+                tags=["python"],
+                time=Mock(isoformat=Mock(return_value="2024-01-02T00:00:00")),
+            ),
+            Mock(
+                url="https://example.com/untagged",
+                description="Untagged",
+                extended="",
+                tags=[],
+                time=Mock(isoformat=Mock(return_value="2024-01-01T00:00:00")),
+            ),
+        ]
+        client._pb.posts.all.return_value = mock_posts
+
+        bookmarks, scanned = await client.get_untagged_bookmarks(offset=0, limit=100)
+
+        assert scanned == 2
+        assert len(bookmarks) == 1
+        assert bookmarks[0].title == "Untagged"

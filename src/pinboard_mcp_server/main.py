@@ -168,6 +168,43 @@ async def list_bookmarks_by_tags(
 
 
 @mcp.tool
+async def list_untagged_bookmarks(offset: int = 0, limit: int = 100) -> dict[str, Any]:
+    """Scan bookmarks (across your FULL history) for ones with no tags.
+
+    Unlike list_recent_bookmarks/search_bookmarks_extended, this isn't bounded by
+    a days-back window or an in-memory cache - it calls Pinboard's posts/all with
+    start/results directly, so offset can walk your entire bookmark history.
+
+    Args:
+        offset: Position to start scanning from, in most-recent-first order
+            (default 0). This is an index into ALL bookmarks, not into untagged
+            ones - advance by the response's `scanned` value (not by how many
+            bookmarks come back) to continue scanning without gaps.
+        limit: How many bookmarks to scan in this call (1-500, default 100).
+            The untagged bookmarks returned will usually be fewer than this,
+            since it's the filtered subset of what was scanned.
+
+    Returns bookmarks (the untagged ones found), scanned (total bookmarks checked
+    in this page - add to offset for the next call), and has_more (false once
+    scanned < limit, meaning you've reached the end of your bookmarks).
+    """
+    if offset < 0:
+        raise ValueError("Offset must be non-negative")
+    if not 1 <= limit <= 500:
+        raise ValueError("Limit must be between 1 and 500")
+
+    bookmarks, scanned = await client.get_untagged_bookmarks(offset=offset, limit=limit)
+
+    return {
+        "bookmarks": [bookmark.model_dump() for bookmark in bookmarks],
+        "total": len(bookmarks),
+        "scanned": scanned,
+        "offset": offset,
+        "has_more": scanned == limit,
+    }
+
+
+@mcp.tool
 async def list_tags() -> list[dict[str, Any]]:
     """List all tags with their usage counts."""
     tags = await client.get_all_tags()

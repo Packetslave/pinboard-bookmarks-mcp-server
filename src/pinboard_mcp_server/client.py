@@ -438,6 +438,44 @@ class PinboardClient:
         self._query_cache[cache_key] = matches
         return matches
 
+    async def get_untagged_bookmarks(
+        self, offset: int = 0, limit: int = 100
+    ) -> tuple[list[Bookmark], int]:
+        """Scan a page of bookmarks (across full history) and return the untagged ones.
+
+        Unlike get_recent_bookmarks/search_bookmarks_extended, this makes a single
+        direct posts.all(start=offset, results=limit) call with no tag/date filter,
+        so offset walks the account's ENTIRE history rather than being bounded by
+        an in-memory cache or a days-back window. This intentionally departs from
+        this project's usual "never call posts/all without a tag= or fromdt= filter"
+        guidance (see CLAUDE.md) - that guidance exists to avoid multi-megabyte
+        unbounded responses, and `results` already bounds the response to exactly
+        `limit` posts per call regardless of tag/date, the same way tag-filtered
+        calls are already bounded elsewhere in this file (_search_by_tag_direct).
+
+        There's no server-side "has no tags" filter in Pinboard's API, so this
+        scans a bounded page and filters client-side - the returned bookmark count
+        will usually be less than `limit`.
+
+        Returns (untagged_bookmarks_in_this_page, total_bookmarks_scanned_in_this_page).
+        Callers should advance offset by the scanned count (not by len(bookmarks))
+        to continue scanning without gaps or overlap.
+        """
+
+        def _get_posts() -> Any:
+            self._rate_limit_sync()
+            return self._pb.posts.all(start=offset, results=limit)
+
+        result: Any = await self._run_in_executor(_get_posts)
+        posts_list = result if isinstance(result, list) else []
+
+        bookmarks = [
+            Bookmark.from_pinboard(self._convert_pinboard_bookmark(post))
+            for post in posts_list
+        ]
+        untagged = [b for b in bookmarks if not b.tags]
+        return untagged, len(bookmarks)
+
     async def close(self) -> None:
         """Close the client and clean up resources."""
         self._executor.shutdown(wait=True)
